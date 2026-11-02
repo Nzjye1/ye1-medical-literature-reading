@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="{{THEME}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{DECK_TITLE}}</title>
+  <style>
+    :root { color-scheme: light; --ink:#183b56; --body:#172f42; --accent:#176a9b; --line:#cbdde7; --paper:#fff; --tint:#edf5f9; --frame:#e4ecf1; }
+    html[data-theme="editorial"] { --ink:#25364d; --body:#293744; --accent:#9d4b48; --line:#dbdfe3; --paper:#fff; --tint:#f6f7f9; --frame:#e7e9eb; }
+    html[data-theme="dark"] { color-scheme:dark; --ink:#f3f7fa; --body:#dce8ee; --accent:#79ccde; --line:#4a6471; --paper:#172d38; --tint:#213c48; --frame:#0c1e26; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--body); background:var(--frame); font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
+    .shell { min-height:100vh; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:10px; padding:12px; background:var(--frame); }
+    .stage { position:relative; width:min(100%, calc((100vh - 92px) * 16 / 9)); aspect-ratio:16/9; background:var(--paper); box-shadow:0 4px 20px #132c3d25; overflow:hidden; }
+    .shell.has-notes .stage { width:min(100%, calc((100vh - 220px) * 16 / 9)); }
+    .slide { display:none; height:100%; padding:4.2% 5.5% 3%; flex-direction:column; }
+    .slide.active { display:flex; }
+    header { flex:0 0 auto; border-bottom:2px solid var(--accent); padding-bottom:1.5%; }
+    h1 { margin:0; color:var(--ink); font-size:clamp(20px, 3vw, 80px); line-height:1.2; font-weight:650; }
+    .content { flex:1 1 auto; display:flex; align-items:center; gap:3.5%; min-height:0; padding:2.6% 0 1.5%; }
+    .text { flex:1; min-width:0; max-height:100%; overflow:auto; }
+    .with-figure .text { flex:0 0 36%; }
+    ul { margin:0; padding-left:1.2em; font-size:clamp(14px, 2.0vw, 52px); line-height:1.48; }
+    li { padding-left:.1em; margin:.45em 0; }
+    li::marker { color:var(--accent); }
+    figure { flex:1; min-width:0; min-height:0; max-height:100%; height:100%; margin:0; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:8px; }
+    figure img { display:block; width:100%; height:100%; max-width:100%; max-height:90%; object-fit:contain; }
+    figcaption { color:var(--body); font-size:clamp(11px, 1.2vw, 30px); text-align:center; }
+    footer { flex:0 0 auto; padding-top:.5%; color:var(--body); font-size:clamp(9px, 1.05vw, 27px); overflow-wrap:anywhere; }
+    .toolbar { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; font-size:14px; }
+    button { border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:4px; padding:7px 12px; cursor:pointer; font:inherit; }
+    button:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+    .counter { min-width:56px; text-align:center; font-variant-numeric:tabular-nums; }
+    .notes { width:min(100%, 960px); max-height:120px; overflow:auto; padding:10px 14px; background:var(--paper); color:var(--body); border:1px solid var(--accent); font-size:clamp(13px, 1.3vw, 30px); line-height:1.5; white-space:pre-wrap; }
+    .notes[hidden] { display:none; }
+    html[data-theme="editorial"] .slide { border-top:9px solid var(--accent); }
+    html[data-theme="editorial"] header { border-bottom:1px solid var(--line); }
+    html[data-theme="editorial"] .with-figure .text { background:var(--tint); padding:2.5%; border-left:4px solid var(--accent); }
+    html[data-theme="editorial"] .with-figure ul { font-size:clamp(14px, 1.7vw, 44px); }
+    html[data-theme="dark"] .slide { border-left:9px solid var(--accent); }
+    html[data-theme="dark"] header { border-bottom:1px solid var(--line); }
+    html[data-theme="dark"] figure img { background:white; }
+    @media (max-width:700px) { .shell { min-height:100dvh; } .stage { width:100%; } .slide { padding:4% 4.5% 2.5%; } .content { padding-top:2%; } ul { font-size:clamp(11px, 2.1vw, 16px); line-height:1.35; } h1 { font-size:clamp(17px, 3.2vw, 26px); } }
+    @media print { body,.shell { display:block; background:#fff; padding:0; } .stage { width:100%; aspect-ratio:auto; height:auto; box-shadow:none; overflow:visible; } .slide,.slide.active { display:flex; width:100%; height:100vh; page-break-after:always; break-after:page; } .toolbar,.notes { display:none !important; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="stage" id="stage" aria-label="逐页播放的文献汇报">
+      {{SLIDES}}
+    </div>
+    <aside class="notes" id="notes" role="note" hidden></aside>
+    <nav class="toolbar" aria-label="幻灯片播放控制">
+      <button type="button" id="prev">上一页</button>
+      <span class="counter" id="counter" aria-live="polite"></span>
+      <button type="button" id="next">下一页</button>
+      <button type="button" id="notes-toggle" aria-pressed="false">讲者备注</button>
+      <button type="button" id="full">全屏</button>
+    </nav>
+  </main>
+  <script>
+    (() => {
+      const slides = [...document.querySelectorAll('.slide')];
+      const counter = document.getElementById('counter');
+      const notes = document.getElementById('notes');
+      const toggle = document.getElementById('notes-toggle');
+      let current = 0;
+      function show(index) {
+        current = Math.max(0, Math.min(slides.length - 1, index));
+        slides.forEach((slide, i) => { slide.classList.toggle('active', i === current); slide.setAttribute('aria-hidden', String(i !== current)); });
+        counter.textContent = `${current + 1} / ${slides.length}`;
+        notes.textContent = slides[current].dataset.notes || '本页暂无备注';
+        document.getElementById('prev').disabled = current === 0;
+        document.getElementById('next').disabled = current === slides.length - 1;
+      }
+      function toggleNotes() { notes.hidden = !notes.hidden; document.querySelector('.shell').classList.toggle('has-notes', !notes.hidden); toggle.setAttribute('aria-pressed', String(!notes.hidden)); }
+      async function fullScreen() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.querySelector('.shell').requestFullscreen(); } catch (_) {} }
+      document.getElementById('prev').addEventListener('click', () => show(current - 1));
+      document.getElementById('next').addEventListener('click', () => show(current + 1));
+      toggle.addEventListener('click', toggleNotes);
+      document.getElementById('full').addEventListener('click', fullScreen);
+      document.addEventListener('keydown', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+        if (event.key === ' ' && document.activeElement.tagName === 'BUTTON') return;
+        if (['ArrowRight','ArrowDown','PageDown',' '].includes(event.key)) { event.preventDefault(); show(current + 1); }
+        else if (['ArrowLeft','ArrowUp','PageUp'].includes(event.key)) { event.preventDefault(); show(current - 1); }
+        else if (event.key === 'Home') { event.preventDefault(); show(0); }
+        else if (event.key === 'End') { event.preventDefault(); show(slides.length - 1); }
+        else if (event.key.toLowerCase() === 'n') toggleNotes();
+        else if (event.key.toLowerCase() === 'f') fullScreen();
+      });
+      show(0);
+    })();
+  </script>
+</body>
+</html>
